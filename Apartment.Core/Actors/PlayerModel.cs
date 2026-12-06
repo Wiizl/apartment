@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework;
 namespace Apartment.Actors;
 
 /// <summary>
-/// Placeholder person made of smooth toon parts (about 1.72 m tall), swinging arms and legs while walking.
+/// Placeholder person made of smooth toon parts (1.72 m tall, drawn at <see cref="Player.ModelScale"/>), swinging arms and legs while walking.
 /// A rigged GLB character replaces it later.
 /// </summary>
 public sealed class PlayerModel
@@ -20,7 +20,7 @@ public sealed class PlayerModel
 
     public void Draw(ToonBatch main, ToonBatch outline, Player p, Vector3 eye, Vector3 tint)
     {
-        var place = Matrix.CreateRotationY(p.Yaw) * Matrix.CreateTranslation(p.Position.X, p.Y, p.Position.Y);
+        var place = Matrix.CreateScale(Player.ModelScale) * Matrix.CreateRotationY(p.Yaw) * Matrix.CreateTranslation(p.Position.X, p.Y, p.Position.Y);
         float swing = MathF.Sin(p.WalkPhase) * 0.45f * p.Moving;
         float bob = MathF.Abs(MathF.Cos(p.WalkPhase)) * 0.025f * p.Moving;
 

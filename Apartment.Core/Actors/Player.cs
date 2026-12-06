@@ -6,7 +6,9 @@ namespace Apartment.Actors;
 /// <summary>The player: a body of <see cref="Radius"/> walking on the <see cref="WalkMap"/>, sliding along walls.</summary>
 public sealed class Player
 {
-    public const float Radius = 0.22f;
+    /// <summary>Body size against the 1.72 m placeholder: the character is drawn 20% smaller than that.</summary>
+    public const float ModelScale = 0.8f;
+    public const float Radius = 0.22f * ModelScale;
     public const float WalkSpeed = 1.6f;   // m/s
     private const float TurnRate = 12f;
 

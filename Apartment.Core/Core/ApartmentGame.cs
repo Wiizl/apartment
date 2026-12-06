@@ -139,7 +139,7 @@ public class ApartmentGame : Game
     /// the stairwell. It never goes outside the building or into the neighbours' flats.
     /// </summary>
     private static IEnumerable<Rect> CameraSpace(Room room) =>
-        room.Zone == Zone.Stairwell ? room.Areas : new[] { new Rect(0f, 0f, 6.16f, 6.25f) };
+        room.Zone == Zone.Stairwell ? room.Areas : new[] { FloorPlan.R(0f, 0f, 6.16f, 6.25f) };
 
     private void Use(Door door)
     {
@@ -166,8 +166,8 @@ public class ApartmentGame : Game
         if (PlanView)
         {
             // Straight down, north at the top, like docs/plan.png.
-            const float spanZ = 13.6f;
-            var center = new Vector3(1.75f, 0f, 6.0f);
+            const float spanZ = 13.6f * FloorPlan.Scale;
+            var center = new Vector3(1.75f, 0f, 6.0f) * FloorPlan.Scale;
             _effect.View = Matrix.CreateLookAt(center + Vector3.Up * 60f, center, -Vector3.UnitZ);
             _effect.Projection = Matrix.CreateOrthographic(spanZ * device.Viewport.AspectRatio, spanZ, 1f, 200f);
             _effect.FogEnabled = false;

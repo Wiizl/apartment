@@ -1,3 +1,4 @@
+using Apartment.Actors;
 using Apartment.World;
 using Microsoft.Xna.Framework;
 
@@ -6,14 +7,14 @@ namespace Apartment.Tests;
 /// <summary>NPC pathfinding: the main apartment only, around walls and through doors.</summary>
 public class NavGridTests
 {
-    private static readonly Vector2 Hall = new(2.4f, 5.5f), Living = new(4.6f, 4.0f), Kitchen = new(1.0f, 1.0f),
-        Toilet = new(0.8f, 4.5f), Balcony = new(4.8f, 1.05f), Landing = new(0.3f, 7.0f);
+    private static readonly Vector2 Hall = FloorPlan.P(2.4f, 5.5f), Living = FloorPlan.P(4.6f, 4.0f), Kitchen = FloorPlan.P(1.0f, 1.0f),
+        Toilet = FloorPlan.P(0.8f, 4.5f), Balcony = FloorPlan.P(4.8f, 1.05f), Landing = FloorPlan.P(0.3f, 7.0f);
 
     [Fact]
     public void Paths_reach_every_room_with_the_doors_open()
     {
         var level = new Level(openDoors: true);
-        foreach (var goal in new[] { Living, Kitchen, Toilet, Balcony, new Vector2(0.8f, 3.2f) })
+        foreach (var goal in new[] { Living, Kitchen, Toilet, Balcony, FloorPlan.P(0.8f, 3.2f) })
         {
             var path = level.Nav.FindPath(Hall, goal);
             Assert.NotNull(path);
@@ -31,7 +32,7 @@ public class NavGridTests
             {
                 var p = Vector2.Lerp(path[k], path[k + 1], t);
                 Assert.True(NavGrid.IsApartmentFloor(p.X, p.Y), $"path leaves the floor at {p}");
-                Assert.True(level.Walk.CanStand(p, 0f, 0.2f), $"too close to a wall at {p}");
+                Assert.True(level.Walk.CanStand(p, 0f, Player.Radius), $"too close to a wall at {p}");
             }
     }
 
@@ -64,9 +65,9 @@ public class NavGridTests
     public void Furniture_is_walked_around()
     {
         var level = new Level(openDoors: true);
-        var sofa = new Rect(3.9f, 3.0f, 5.6f, 3.9f);
+        var sofa = FloorPlan.R(3.9f, 3.0f, 5.6f, 3.9f);
         level.Nav.AddObstacle(sofa);
-        var path = level.Nav.FindPath(new Vector2(4.6f, 2.4f), new Vector2(4.6f, 5.2f))!;
+        var path = level.Nav.FindPath(FloorPlan.P(4.6f, 2.4f), FloorPlan.P(4.6f, 5.2f))!;
         Assert.NotNull(path);
         for (int k = 0; k + 1 < path.Count; k++)
             for (float t = 0; t <= 1f; t += 0.02f)

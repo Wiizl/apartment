@@ -147,7 +147,7 @@ public sealed class Level : IDisposable
     }
 
     private float DoorAlpha(Door d, float viewerY) =>
-        MathF.Min(_doorAlpha[d], LayerAlpha(d.Spec.FloorY < 0 ? LevelBuilder.Always : LevelBuilder.Floor6, viewerY));
+        MathF.Min(_doorAlpha[d], LayerAlpha(LevelBuilder.LayerFor(d.Spec.FloorY, landing: true), viewerY));
 
     public void Dispose()
     {

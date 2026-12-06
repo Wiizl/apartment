@@ -10,14 +10,21 @@ Apartment is on 6th floor in 9 floor soviet-style apartment building.
 
 ## Current state: the level
 
-The 6th floor is built from [docs/plan.png](docs/plan.png) at 145 plan pixels = 1 m. At that scale every area printed on the
-plan comes out right (kitchen 7.4, bathroom 2.9, toilet 1.4, hall 6.4, living room 13 m²), so the rooms keep the plan's
+The 6th floor is built from [docs/plan.png](docs/plan.png) at 145 plan pixels = 1 plan meter. At that scale every area printed
+on the plan comes out right (kitchen 7.4, bathroom 2.9, toilet 1.4, hall 6.4, living room 13 m²), so the rooms keep the plan's
 proportions. All the measurements live in one file, [FloorPlan.cs](Apartment.Core/World/FloorPlan.cs).
+
+**Scale:** the world is the plan enlarged by `FloorPlan.Scale` (1.2), so the building and its surroundings are 20% larger,
+with 3.06 m ceilings. The character is drawn at `Player.ModelScale` (0.8), about 1.38 m tall. Both are single settings.
 
 - **Apartment:** kitchen, bathroom, toilet, hall, living room and balcony, with walls 2.55 m high, windows, and doors that
   open with the interact button. The bathroom and toilet doors open out into the hall, and the front door opens out onto the landing.
-- **Stairwell:** a U-shaped stair. One flight goes up to the upper half-landing. The other goes down to the lower half-landing,
-  where the lift stops, between floors as in these buildings. The flights on to floors 5 and 7 are visible but blocked off with barriers.
+- **Stairwell:** a U-shaped stair, generated floor by floor. One flight goes up to the upper half-landing. The other goes down
+  to the lower half-landing, where the lift stops, between floors as in these buildings. The flights on to floors 5 and 7 are
+  visible but blocked off with barriers. The stairs run from `StairsFromFloor` to `StairsToFloor` (5 to 7 now), and the player
+  may walk between `WalkMinY` and `WalkMaxY`. To open the whole stairwell later, widen those to floors 1 and 9.
+- **Floor 7:** the apartment's outer walls and windows, the balcony parapets and the neighbours' solid blocks repeat on floor 7,
+  so the building goes on up above you. The flat above is not modeled, and its front door is locked.
 - **Out of bounds:** the three neighbours' doors are locked, and the lift is out of order. The rest of floor 6 is solid,
   and floors 1 to 5 and the yard below are scenery seen from the balcony.
 - Everything is placeholder geometry made in code (toon shaded with outlines, as in the raccoon project), ready to be
@@ -39,6 +46,7 @@ is allowed to open them, and furniture is added with `AddObstacle`.
 ![Living room](docs/screenshot-living-room.png)
 ![Walls between the camera and the player fade out](docs/screenshot-cutaway.png)
 ![Lower half-landing with the lift](docs/screenshot-lift.png)
+![Balcony, with floor 7's walls above](docs/screenshot-balcony.png)
 
 ## Projects
 
@@ -64,7 +72,7 @@ dotnet test Apartment.Tests
 ```
 
 `--room` takes kitchen, bathroom, toilet, hall, living, balcony, landing, midlanding or upperlanding.
-`--spawn x z [yaw]` starts at a point in meters (plan coordinates), `--open-doors` opens all the apartment doors, and `--nav`
+`--spawn x z [yaw]` starts at a point in world meters (plan meters × 1.2), `--open-doors` opens all the apartment doors, and `--nav`
 shows the NPC grid over the plan view.
 
 ## Controls
