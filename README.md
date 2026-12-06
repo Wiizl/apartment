@@ -23,12 +23,22 @@ proportions. All the measurements live in one file, [FloorPlan.cs](Apartment.Cor
 - Everything is placeholder geometry made in code (toon shaded with outlines, as in the raccoon project), ready to be
   swapped for GLB models. There are no props yet.
 
-![The floor from above (--plan)](docs/screenshot-plan.png)
-![Living room, doors open](docs/screenshot-living-room.png)
-![Lower half-landing with the lift](docs/screenshot-lift.png)
+As in the raccoon project, the game is drawn in real 3D, and NPC thinking runs on a flat 2D grid behind the scenes.
 
-The camera follows behind and above the player. The rooms have no ceilings, and the camera stays inside the player's room,
-so walls never block the view. Flights and landings above the player's head fade out.
+**Camera:** a third-person view from behind the player at about head height, as in the raccoon project. Walls and doors
+between the camera and the player fade out (a cutaway), and so does a wall right next to the camera. In a tight spot the
+camera moves in and rises to look down, since the rooms have no ceilings. Flights and landings above the player's head fade out too.
+
+**NPC grid** ([NavGrid.cs](Apartment.Core/World/NavGrid.cs)): a 5 cm grid over the main apartment only (rooms, balcony and inside
+doorways). The front door, the stairwell and the stairs are for the player alone. Cells keep NPCs 25 cm off the walls, which still
+fits through the 0.62 m bathroom and toilet doors. A* pathfinding returns smoothed paths. Closed doors block a path unless the NPC
+is allowed to open them, and furniture is added with `AddObstacle`.
+
+![The floor from above (--plan)](docs/screenshot-plan.png)
+![NPC grid: green is where NPCs can stand (--nav)](docs/screenshot-nav-grid.png)
+![Living room](docs/screenshot-living-room.png)
+![Walls between the camera and the player fade out](docs/screenshot-cutaway.png)
+![Lower half-landing with the lift](docs/screenshot-lift.png)
 
 ## Projects
 
@@ -37,7 +47,7 @@ so walls never block the view. Flights and landings above the player's head fade
 | `Apartment.Core` | All game code, shared by both platforms. |
 | `Apartment.Android` | The Android app (`net10.0-android`, landscape). Set it as the startup project to deploy to a phone or emulator. |
 | `Apartment.DesktopGL` | The same game in a desktop window, for quick testing on a PC. A mouse drag works like a finger. |
-| `Apartment.Tests` | Fast checks without graphics: room areas and proportions match the plan, every room can be reached, closed doors block, other floors are out of bounds. |
+| `Apartment.Tests` | Fast checks without graphics: room areas and proportions match the plan, every room can be reached, closed doors block, other floors are out of bounds, NPC paths stay in the apartment and off the walls. |
 
 ## Running
 
@@ -54,7 +64,8 @@ dotnet test Apartment.Tests
 ```
 
 `--room` takes kitchen, bathroom, toilet, hall, living, balcony, landing, midlanding or upperlanding.
-`--spawn x z [yaw]` starts at a point in meters (plan coordinates), and `--open-doors` opens all the apartment doors.
+`--spawn x z [yaw]` starts at a point in meters (plan coordinates), `--open-doors` opens all the apartment doors, and `--nav`
+shows the NPC grid over the plan view.
 
 ## Controls
 
@@ -71,6 +82,7 @@ dotnet test Apartment.Tests
 | `World/FloorPlan.cs` | The plan as data: rooms, walls with door and window openings, doors, stairs, walkable floors. |
 | `World/LevelBuilder.cs` | Turns the plan into geometry: floors, walls, windows, stairs and railings, lift, rest of the building, yard. |
 | `World/WalkMap.cs` | Where you can stand: only on floor, at about your own height (so stairs work), and not in a closed doorway. |
+| `World/NavGrid.cs` | The NPC grid and A* pathfinding, for the main apartment only. |
 | `World/Door.cs`, `World/Interaction.cs` | Swinging doors, and finding the door in front of the player. |
 | `Actors/` | The player's movement and placeholder model. |
 | `Core/` | The game loop, camera, and touch controls. |

@@ -3,16 +3,19 @@ using Microsoft.Xna.Framework;
 namespace Apartment.Core;
 
 /// <summary>
-/// Camera behind and above the player, looking down into the room. It stays inside the player's room (the rooms have
-/// no ceilings, and it sits just above the wall tops), moving in closer when the room is small, so walls never come
-/// between it and the player. It swings round behind the player as they walk; dragging on the right turns it.
+/// Third-person camera behind the player at about head height, as in the raccoon project. It stays inside the player's
+/// room, so walls never come between it and the player: in a small room it moves in closer and rises (the rooms have no
+/// ceilings), ending up looking down from above the player. It swings round behind the player as they walk; dragging on
+/// the right turns it.
 /// </summary>
 public sealed class FollowCamera
 {
-    public const float Distance = 2.2f;   // behind the player
-    public const float Height = 4.0f;     // above the player's floor (walls are 2.55 m, no ceilings)
-    public const float FieldOfView = 52f; // vertical, degrees
-    private const float LookHeight = 0.7f, LookAhead = 0.3f;
+    public const float Distance = 2.6f;      // behind the player
+    public const float Height = 2.45f;       // above the player's floor, with the boom all the way out
+    public const float CloseHeight = 3.4f;   // ...and with it all the way in (walls are 2.55 m, no ceilings)
+    public const float FieldOfView = 55f;    // vertical, degrees
+    private const float LookHeight = 1.0f, LookAhead = 0.9f;        // boom out: aim past the player's shoulder
+    private const float CloseLookHeight = 0.6f, CloseLookAhead = 0.3f; // boom in: aim down at the player
 
     /// <summary>Direction the camera faces on the ground, same convention as the player's yaw (0 = south, π/2 = east).</summary>
     public float Yaw { get; private set; }
@@ -69,8 +72,10 @@ public sealed class FollowCamera
     public void UpdateMatrices(float aspectRatio)
     {
         var fwd = new Vector3(Forward.X, 0f, Forward.Y);
-        Eye = _focus - fwd * (Distance * _boom) + Vector3.Up * Height;
-        var lookAt = _focus + fwd * LookAhead + Vector3.Up * LookHeight;
+        // A short boom (small room) means looking down from higher up; a full one is a low view over the shoulder.
+        float t = _boom * _boom;
+        Eye = _focus - fwd * (Distance * _boom) + Vector3.Up * MathHelper.Lerp(CloseHeight, Height, t);
+        var lookAt = _focus + fwd * MathHelper.Lerp(CloseLookAhead, LookAhead, t) + Vector3.Up * MathHelper.Lerp(CloseLookHeight, LookHeight, t);
         View = Matrix.CreateLookAt(Eye, lookAt, Vector3.Up);
         Projection = Matrix.CreatePerspectiveFieldOfView(MathHelper.ToRadians(FieldOfView), aspectRatio, 0.05f, 140f);
     }

@@ -37,10 +37,12 @@ public static class LevelBuilder
     /// <summary>Open air in front of the balcony (balconies are set into the facade).</summary>
     public static readonly Rect BalconyNotch = new(3.33f, -0.25f, 6.41f, 1.61f);
 
-    public static void Build(Func<float, SceneMesh> layer)
+    /// <param name="layer">Mesh for a visibility layer.</param>
+    /// <param name="wallMesh">Mesh for one wall: walls are kept apart so the ones between the camera and the player can fade.</param>
+    public static void Build(Func<float, SceneMesh> layer, Func<Wall, SceneMesh> wallMesh)
     {
         Floors(layer);
-        foreach (var w in FloorPlan.Walls) BuildWall(layer(w.Bottom < 0f ? Always : Floor6), w);
+        foreach (var w in FloorPlan.Walls) BuildWall(wallMesh(w), w);
         foreach (var f in FloorPlan.Flights) BuildFlight(layer, f);
         LiftShaft(layer(Always));
         RestOfBuilding(layer);

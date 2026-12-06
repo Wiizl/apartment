@@ -20,6 +20,8 @@ public class ApartmentGame : Game
     public int CaptureFrame { get; init; } = 90;
     /// <summary>Camera straight above the whole floor, to compare with docs/plan.png (desktop testing).</summary>
     public bool PlanView { get; init; }
+    /// <summary>Show the NPC grid (free cells green) in the plan view (desktop testing).</summary>
+    public bool ShowNav { get; init; }
     /// <summary>Start with all the apartment's doors open (desktop testing).</summary>
     public bool OpenAllDoors { get; init; }
     /// <summary>Start in this room (see <see cref="FloorPlan.NamedSpot"/>), or at <see cref="SpawnX"/>, <see cref="SpawnZ"/>.</summary>
@@ -42,6 +44,7 @@ public class ApartmentGame : Game
     private readonly FollowCamera _camera = new();
     private static readonly RasterizerState CullFrontFaces = new() { CullMode = CullMode.CullClockwiseFace };
 
+    private SceneMesh? _navOverlay;
     private Room _room = FloorPlan.Hall;
     private Door? _target;
     private string? _message;
@@ -94,6 +97,8 @@ public class ApartmentGame : Game
         _level = new Level(OpenAllDoors);
         _level.Build(GraphicsDevice);
 
+        if (ShowNav) _navOverlay = BuildNavOverlay(_level.Nav);
+
         var (at, y) = SpawnRoom != null && FloorPlan.NamedSpot(SpawnRoom) is { } spot ? spot : (FloorPlan.Spawn, 0f);
         if (SpawnX is { } sx && SpawnZ is { } sz)
         {
@@ -103,7 +108,7 @@ public class ApartmentGame : Game
         float yaw = SpawnYawDegrees is { } deg ? MathHelper.ToRadians(deg) : FloorPlan.SpawnYaw;
         _player = new Player(at, y, yaw);
         _room = FloorPlan.RoomAt(at.X, at.Y) ?? FloorPlan.Hall;
-        _camera.Blocks = p => !_room.Areas.Any(a => a.Grow(-0.08f).Contains(p));
+        _camera.Blocks = p => !CameraSpace(_room).Any(a => a.Grow(-0.1f).Contains(p));
         _camera.Snap(at, y, yaw);
         _camera.UpdateMatrices(GraphicsDevice.Viewport.AspectRatio);
     }
@@ -125,8 +130,16 @@ public class ApartmentGame : Game
 
         _camera.Update(_player.Position, _player.Y, _player.Yaw, _player.Moving, _controls.LookDelta, dt);
         _camera.UpdateMatrices(vp.AspectRatio);
+        if (!PlanView) _level.UpdateCutaway(_camera.Eye, new Vector3(_player.Position.X, _player.Y, _player.Position.Y), dt);
         base.Update(gameTime);
     }
+
+    /// <summary>
+    /// Where the camera may go: anywhere inside the apartment (walls between it and the player fade out), or anywhere in
+    /// the stairwell. It never goes outside the building or into the neighbours' flats.
+    /// </summary>
+    private static IEnumerable<Rect> CameraSpace(Room room) =>
+        room.Zone == Zone.Stairwell ? room.Areas : new[] { new Rect(0f, 0f, 6.16f, 6.25f) };
 
     private void Use(Door door)
     {
@@ -165,7 +178,8 @@ public class ApartmentGame : Game
             _effect.Projection = _camera.Projection;
         }
 
-        _level.Draw(device, _effect, _player.Y);
+        _level.DrawSolid(device, _effect, _player.Y);
+        _navOverlay?.Draw(device, _effect, 0.55f);
 
         // The player: outline hull (front faces culled), then the shaded body.
         var eye = PlanView ? new Vector3(_player.Position.X, 60f, _player.Position.Y) : _camera.Eye;
@@ -177,6 +191,7 @@ public class ApartmentGame : Game
         _playerOutline.Draw(device, _effect);
         device.RasterizerState = RasterizerState.CullCounterClockwise;
         _playerBatch.Draw(device, _effect);
+        _level.DrawFaded(device, _effect, _player.Y);
 
         if (!PlanView)
         {
@@ -191,6 +206,25 @@ public class ApartmentGame : Game
             SaveScreenshot(CapturePath);
             Exit();
         }
+    }
+
+    /// <summary>The NPC grid's free cells as green strips just above the floor.</summary>
+    private SceneMesh BuildNavOverlay(NavGrid nav)
+    {
+        var m = new SceneMesh();
+        float h = NavGrid.CellSize;
+        for (int j = 0; j < nav.Height; j++)
+            for (int i = 0; i < nav.Width; i++)
+            {
+                if (!nav.IsFree(i, j)) continue;
+                int start = i;
+                while (i + 1 < nav.Width && nav.IsFree(i + 1, j)) i++;
+                var a = nav.CellCenter(start, j) - new Vector2(h / 2f);
+                var b = nav.CellCenter(i, j) + new Vector2(h / 2f);
+                m.Floor(a.X, a.Y, b.X, b.Y, 0.03f, new Color(60, 200, 90), lit: false);
+            }
+        m.Upload(GraphicsDevice);
+        return m;
     }
 
     private void SaveScreenshot(string path)
@@ -210,6 +244,7 @@ public class ApartmentGame : Game
     protected override void UnloadContent()
     {
         _level?.Dispose();
+        _navOverlay?.Dispose();
         _hud?.Dispose();
         base.UnloadContent();
     }
