@@ -15,9 +15,7 @@ public static class LevelBuilder
     /// <summary>Layer that is always drawn.</summary>
     public const float Always = -100f;
     public const float Floor6 = 0f;
-    public const float UpFlight = 0.6f;
-    public const float UpperLanding = FloorPlan.HalfLanding;
-    public const float UpperFlight = 2.0f;
+    private const float S = FloorPlan.Scale;
 
     private static readonly Color Cap = new(72, 64, 60), Jamb = new(226, 220, 208), Sill = new(242, 240, 232);
     private static readonly Color Frame = new(244, 244, 238), Glass = new(196, 224, 242), ThresholdWood = new(150, 110, 75);
@@ -30,12 +28,20 @@ public static class LevelBuilder
     private static readonly ToonMesh TubeMesh = ToonMesh.Tube(8, 1f, 1f);
 
     /// <summary>The building's outline, long east-west (the rest of the block of sections).</summary>
-    public static readonly Rect Footprint = new(-40f, -0.25f, 40f, 12.30f);
-    /// <summary>Floor 6 of our apartment, and its stairwell.</summary>
-    public static readonly Rect ApartmentBox = new(-0.25f, -0.25f, 6.41f, 6.47f);
-    public static readonly Rect StairwellBox = new(-2.98f, 6.25f, 1.71f, 12.30f);
+    public static readonly Rect Footprint = FloorPlan.R(-34f, -0.25f, 34f, 12.30f);
+    private static Rect ApartmentBox => FloorPlan.ApartmentBox;
+    private static Rect StairwellBox => FloorPlan.StairwellBox;
     /// <summary>Open air in front of the balcony (balconies are set into the facade).</summary>
-    public static readonly Rect BalconyNotch = new(3.33f, -0.25f, 6.41f, 1.61f);
+    public static readonly Rect BalconyNotch = FloorPlan.R(3.33f, -0.25f, 6.41f, 1.61f);
+
+    /// <summary>
+    /// Visibility layer for something whose lowest walkable point is at <paramref name="y"/>: the floor-6 level and
+    /// anything below it is always drawn; higher stairs and landings fade out while the player is below them.
+    /// A landing above floor 6 stays in view from floor 6 (you see the half-landing at the top of the flight); flights
+    /// above it fade sooner, as they would hang over the camera.
+    /// </summary>
+    public static float LayerFor(float y, bool landing = false) =>
+        y < -0.01f ? Always : y <= 0.01f ? Floor6 : landing ? y - 0.2f : y + 0.5f * S;
 
     /// <param name="layer">Mesh for a visibility layer.</param>
     /// <param name="wallMesh">Mesh for one wall: walls are kept apart so the ones between the camera and the player can fade.</param>
@@ -62,27 +68,30 @@ public static class LevelBuilder
         }
         // Concrete slab under the apartment (shows at the balcony edge).
         floor6.Tint = Lighting.Outdoors;
-        foreach (var r in ApartmentBox.Subtract(new Rect(3.33f, -0.25f, 6.41f, 0.40f)))
-            floor6.Box(new Vector3(r.X0, -0.3f, r.Z0), new Vector3(r.X1, -0.02f, r.Z1), FloorPlan.Facade);
+        foreach (var r in ApartmentBox.Subtract(FloorPlan.R(3.33f, -0.25f, 6.41f, 0.40f)))
+            floor6.Box(new Vector3(r.X0, -0.3f * S, r.Z0), new Vector3(r.X1, -0.02f, r.Z1), FloorPlan.Facade);
 
         floor6.Tint = Lighting.Apartment;
         foreach (var d in FloorPlan.Doors)
             if (!d.Locked)
                 floor6.Floor(d.Threshold.X0, d.Threshold.Z0, d.Threshold.X1, d.Threshold.Z1, d.FloorY + 0.004f, ThresholdWood);
 
-        // Landings: floor 6, the two half-landings, and floor 5 at the bottom of the well.
+        // Every floor landing and half-landing built.
         var style = FloorPlan.StairStyle;
-        Landing(layer(Floor6), FloorPlan.LandingNorth, 0f, style);
-        Landing(layer(Floor6), FloorPlan.LandingSouth, 0f, style);
-        Landing(layer(UpperLanding), FloorPlan.UpperHalfLanding, FloorPlan.HalfLanding, style);
-        Landing(layer(Always), FloorPlan.LowerHalfLanding, -FloorPlan.HalfLanding, style);
-        Landing(layer(Always), new Rect(-2.83f, 6.47f, 1.54f, 7.85f), -FloorPlan.StoreyHeight, style);
+        foreach (float y in FloorPlan.LandingHeights())
+        {
+            var m = layer(LayerFor(y, landing: true));
+            Landing(m, FloorPlan.LandingNorth, y, style);
+            Landing(m, FloorPlan.LandingSouth, y, style);
+        }
+        foreach (float y in FloorPlan.HalfLandingHeights())
+            Landing(layer(LayerFor(y, landing: true)), FloorPlan.HalfLandingArea, y, style);
     }
 
     private static void Landing(SceneMesh m, Rect r, float y, RoomStyle style)
     {
         m.Tint = Lighting.Stairwell;
-        m.Box(new Vector3(r.X0, y - 0.25f, r.Z0), new Vector3(r.X1, y - 0.02f, r.Z1), Concrete, bottom: true);
+        m.Box(new Vector3(r.X0, y - 0.25f * S, r.Z0), new Vector3(r.X1, y - 0.02f, r.Z1), Concrete, bottom: true);
         PatternFloor(m, r, y, style);
     }
 
@@ -239,10 +248,7 @@ public static class LevelBuilder
 
     private static void BuildFlight(Func<float, SceneMesh> layer, Flight f)
     {
-        float layerBase = f.Walkable
-            ? (f.YAtZ1 > f.YAtZ0 ? UpFlight : Always)
-            : (MathF.Max(f.YAtZ0, f.YAtZ1) > FloorPlan.HalfLanding ? UpperFlight : Always);
-        var m = layer(layerBase);
+        var m = layer(LayerFor(MathF.Min(f.YAtZ0, f.YAtZ1) + 0.1f * S));
         m.Tint = Lighting.Stairwell;
         int n = FloorPlan.TreadsPerFlight;
         float depth = f.Area.Depth / n, rise = (f.YAtZ1 - f.YAtZ0) / (n + 1);
@@ -250,34 +256,37 @@ public static class LevelBuilder
         {
             float top = f.YAtZ0 + (i + 1) * rise;
             float z0 = f.Area.Z0 + i * depth, z1 = z0 + depth;
-            m.Box(new Vector3(f.Area.X0, top - MathF.Abs(rise) - 0.18f, z0), new Vector3(f.Area.X1, top, z1), Concrete, bottom: true);
+            m.Box(new Vector3(f.Area.X0, top - MathF.Abs(rise) - 0.18f * S, z0), new Vector3(f.Area.X1, top, z1), Concrete, bottom: true);
         }
 
         // Railing along the stair well: a wooden handrail on thin metal bars, one per tread.
-        float inward = f.RailX > (f.Area.X0 + f.Area.X1) / 2f ? -0.05f : 0.05f;
+        float inward = (f.RailX > (f.Area.X0 + f.Area.X1) / 2f ? -0.05f : 0.05f) * S;
         float rx = f.RailX + inward;
-        const float railHeight = 0.9f;
-        m.Rod(TubeMesh, new Vector3(rx, f.YAtZ0 + railHeight, f.Area.Z0), new Vector3(rx, f.YAtZ1 + railHeight, f.Area.Z1), 0.03f, Handrail);
+        const float railHeight = 0.9f * S;
+        m.Rod(TubeMesh, new Vector3(rx, f.YAtZ0 + railHeight, f.Area.Z0), new Vector3(rx, f.YAtZ1 + railHeight, f.Area.Z1), 0.03f * S, Handrail);
         for (int i = 0; i < n; i++)
         {
             float z = f.Area.Z0 + (i + 0.5f) * depth;
             float top = f.YAtZ0 + (i + 1) * rise;
             float rail = MathHelper.Lerp(f.YAtZ0, f.YAtZ1, (z - f.Area.Z0) / f.Area.Depth) + railHeight;
-            m.Rod(TubeMesh, new Vector3(rx, top, z), new Vector3(rx, rail, z), 0.01f, Metal, outline: false);
+            m.Rod(TubeMesh, new Vector3(rx, top, z), new Vector3(rx, rail, z), 0.01f * S, Metal, outline: false);
         }
 
-        // The flights on to other floors are out of bounds: a striped barrier where they meet the half-landing.
-        if (!f.Walkable)
+        // A flight out of walking range that starts from a walkable half-landing gets a striped barrier at its foot.
+        if (!f.Walkable && FloorPlan.Walkable(f.YAtZ1, f.YAtZ1))
         {
-            float y = f.YAtZ1, z = f.Area.Z1 + 0.12f;
-            var b = layer(MathF.Abs(y - FloorPlan.HalfLanding) < 0.01f ? UpperLanding : Always);
+            float y = f.YAtZ1, z = f.Area.Z1 + 0.12f * S;
+            var b = layer(LayerFor(y, landing: true));
             b.Tint = Lighting.Stairwell;
-            Barrier(b, f.Area.X0 + 0.08f, f.Area.X1 - 0.08f, y, z);
+            Barrier(b, f.Area.X0 + 0.08f * S, f.Area.X1 - 0.08f * S, y, z);
         }
     }
 
     private static void Barrier(SceneMesh m, float x0, float x1, float y, float z)
     {
+        // Built in plan meters around the given point.
+        m.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, y, z);
+        x0 /= S; x1 /= S; y = 0f; z = 0f;
         const float stripe = 0.2f;
         int k = 0;
         for (float x = x0; x < x1 - 1e-3f; x += stripe, k++)
@@ -288,6 +297,7 @@ public static class LevelBuilder
             m.Rod(TubeMesh, new Vector3(lx, y, z - 0.18f), new Vector3(lx, y + 0.85f, z), 0.025f, Metal);
             m.Rod(TubeMesh, new Vector3(lx, y, z + 0.18f), new Vector3(lx, y + 0.85f, z), 0.025f, Metal);
         }
+        m.Transform = Matrix.Identity;
     }
 
     // ---- Lift ----------------------------------------------------------------------------------
@@ -298,54 +308,69 @@ public static class LevelBuilder
         var min = new Vector3(r.X0, FloorPlan.StairwellBottom, r.Z0);
         var max = new Vector3(r.X1, FloorPlan.StairwellTop, r.Z1);
         WallBox(m, min, max, isWallTop: true, topIsSill: false, hasBottom: false);
-        // Call button beside the door, with its little red lamp.
-        float y = -FloorPlan.HalfLanding;
+        // Call button beside each half-landing's lift door, with its little red lamp (plan meters, from the shaft corner).
         m.Tint = Lighting.Stairwell;
-        m.Box(new Vector3(r.X0 - 0.02f, y + 1.0f, 11.55f), new Vector3(r.X0, y + 1.16f, 11.66f), new Color(60, 60, 64));
-        m.Box(new Vector3(r.X0 - 0.03f, y + 1.06f, 11.585f), new Vector3(r.X0 - 0.02f, y + 1.1f, 11.625f), new Color(230, 70, 50), outline: false, lit: false);
+        foreach (float y in FloorPlan.HalfLandingHeights())
+        {
+            m.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(r.X0, y, 0f);
+            m.Box(new Vector3(-0.02f, 1.0f, 11.55f), new Vector3(0f, 1.16f, 11.66f), new Color(60, 60, 64));
+            m.Box(new Vector3(-0.03f, 1.06f, 11.585f), new Vector3(-0.02f, 1.1f, 11.625f), new Color(230, 70, 50), outline: false, lit: false);
+        }
+        m.Transform = Matrix.Identity;
     }
 
     // ---- The rest of the building, and the yard ------------------------------------------------
 
     private static void RestOfBuilding(Func<float, SceneMesh> layer)
     {
-        // Floor 6 outside our flat and stairwell: the neighbours' flats, solid and dark on top ("not available").
-        var f6 = layer(Floor6);
-        foreach (var r in Rect.SubtractAll(new[] { Footprint }, new[] { ApartmentBox, StairwellBox }))
-            Block(f6, r, -0.3f, FloorPlan.WallHeight, Unavailable);
         var always = layer(Always);
-        Block(always, new Rect(-2.98f, 7.98f, -2.18f, 12.30f), FloorPlan.StairwellBottom, FloorPlan.StairwellTop, Unavailable);
-        Block(always, new Rect(1.23f, 7.98f, 1.71f, 10.0f), FloorPlan.StairwellBottom, FloorPlan.StairwellTop, Unavailable);
+        // Floors 6 and 7 outside our flat and the stairwell: the neighbours' flats, solid and dark on top ("not available").
+        float top = FloorPlan.StairwellTop;
+        foreach (var r in Rect.SubtractAll(new[] { Footprint }, new[] { ApartmentBox, StairwellBox }))
+            Block(always, r, -0.3f * S, top, Unavailable);
+        Block(always, FloorPlan.R(-2.98f, 7.98f, -2.18f, 12.30f), FloorPlan.StairwellBottom, top, Unavailable);
+        Block(always, FloorPlan.R(1.23f, 7.98f, 1.71f, 10.0f), FloorPlan.StairwellBottom, top, Unavailable);
 
         // Floors 1 to 5 below, with the stairwell carried on down and balconies set into the facade.
-        var shaft = new Rect(-2.83f, 6.47f, 1.54f, 12.02f);
+        var shaft = FloorPlan.R(-2.83f, 6.47f, 1.54f, 12.02f);
         foreach (var r in Rect.SubtractAll(new[] { Footprint }, new[] { BalconyNotch, shaft }))
-            Block(always, r, FloorPlan.GroundY, -0.3f, Unavailable);
-        Block(always, shaft, FloorPlan.GroundY, -FloorPlan.StoreyHeight - 0.3f, Unavailable);
+            Block(always, r, FloorPlan.GroundY, -0.3f * S, Unavailable);
+        Block(always, shaft, FloorPlan.GroundY, FloorPlan.FloorY(FloorPlan.StairsFromFloor) - 0.3f * S, Unavailable);
 
+        // Balconies of the storeys below (plan meters, one storey up each time).
         always.Tint = Lighting.Outdoors;
-        for (int k = 1; k <= 5; k++)
+        for (int floor = FloorPlan.LowestFloor; floor < FloorPlan.HomeFloor; floor++)
         {
-            float fy = -k * FloorPlan.StoreyHeight;
-            always.Box(new Vector3(3.33f, fy - 0.2f, 0.40f), new Vector3(6.41f, fy, 1.61f), FloorPlan.Facade, bottom: true);
-            always.Box(new Vector3(3.33f, fy, 0.40f), new Vector3(6.41f, fy + 1.0f, 0.50f), FloorPlan.Facade);
-            always.Box(new Vector3(6.25f, fy, 0.50f), new Vector3(6.41f, fy + 1.0f, 1.61f), FloorPlan.Facade);
-            FacadeWindow(always, 3.84f, 4.54f, fy, fy + 2.1f, 1.61f - 0.005f);
-            FacadeWindow(always, 4.66f, 5.76f, fy + FloorPlan.SillHeight, fy + FloorPlan.WindowTop, 1.61f - 0.005f);
+            always.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, FloorPlan.FloorY(floor), 0f);
+            always.Box(new Vector3(3.33f, -0.2f, 0.40f), new Vector3(6.41f, 0f, 1.61f), FloorPlan.Facade, bottom: true);
+            always.Box(new Vector3(3.33f, 0f, 0.40f), new Vector3(6.41f, 1.0f, 0.50f), FloorPlan.Facade);
+            always.Box(new Vector3(6.25f, 0f, 0.50f), new Vector3(6.41f, 1.0f, 1.61f), FloorPlan.Facade);
+            FacadeWindow(always, 3.84f, 4.54f, 0f, 2.1f, 1.61f - 0.005f);
+            FacadeWindow(always, 4.66f, 5.76f, 0.85f, 2.2f, 1.61f - 0.005f);
+        }
+        // Floor 7's balcony floor (its walls are real, see FloorPlan.Walls).
+        foreach (float fy in FloorPlan.LandingHeights().Where(y => y > 0.01f))
+        {
+            var m = layer(LayerFor(fy));
+            m.Tint = Lighting.Outdoors;
+            m.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, fy, 0f);
+            m.Box(new Vector3(3.33f, -0.2f, 0.40f), new Vector3(6.41f, -0.01f, 1.61f), FloorPlan.Facade, bottom: true);
+            m.Transform = Matrix.Identity;
         }
 
-        // Window rows on the yard side, every 3.33 m, lined up with our kitchen window.
-        for (int k = 0; k <= 5; k++)
+        // Window rows on the yard side, every 3.33 plan m, lined up with our kitchen window.
+        for (int floor = FloorPlan.LowestFloor; floor < FloorPlan.StairsToFloor + 1; floor++)
         {
-            float fy = -k * FloorPlan.StoreyHeight;
-            for (int col = -12; col <= 11; col++)
+            always.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, FloorPlan.FloorY(floor), 0f);
+            for (int col = -10; col <= 9; col++)
             {
                 float cx = 1.765f + col * 3.33f, x0 = cx - 0.555f, x1 = cx + 0.555f;
-                if (x1 > BalconyNotch.X0 && x0 < BalconyNotch.X1) continue;
-                if (k == 0 && x1 > ApartmentBox.X0 && x0 < ApartmentBox.X1) continue; // our own windows are real
-                FacadeWindow(always, x0, x1, fy + FloorPlan.SillHeight, fy + FloorPlan.WindowTop, Footprint.Z0 - 0.005f);
+                if (x1 > 3.33f && x0 < 6.41f) continue;                                    // the balcony notch
+                if (floor >= FloorPlan.HomeFloor && x1 > -0.25f && x0 < 6.41f) continue;  // real walls from floor 6 up
+                FacadeWindow(always, x0, x1, 0.85f, 2.2f, -0.25f - 0.005f);
             }
         }
+        always.Transform = Matrix.Identity;
     }
 
     /// <summary>A plain block: facade on the sides, <paramref name="top"/> color on top.</summary>
@@ -367,12 +392,14 @@ public static class LevelBuilder
         m.Quad(new(c - 0.025f, y0, z - 0.002f), new(c + 0.025f, y0, z - 0.002f), new(c + 0.025f, y1, z - 0.002f), new(c - 0.025f, y1, z - 0.002f), n, Frame, lit: false);
     }
 
+    /// <summary>The yard and the building across it, in plan meters (scaled up like the rest of the world).</summary>
     private static void Yard(SceneMesh m)
     {
-        float g = FloorPlan.GroundY;
+        m.Transform = Matrix.CreateScale(S);
+        float g = FloorPlan.GroundY / S, storey = FloorPlan.StoreyHeight / S;
         m.Tint = Lighting.Outdoors;
         m.Floor(-90f, -90f, 90f, 80f, g, Grass);
-        m.Floor(-90f, -4.5f, 90f, Footprint.Z0, g + 0.01f, Asphalt);
+        m.Floor(-90f, -4.5f, 90f, -0.25f, g + 0.01f, Asphalt);
         m.Floor(-90f, -16.5f, 90f, -14.5f, g + 0.01f, Asphalt);
 
         (float x, float z)[] trees = { (-12, -10), (-4, -20), (6, -9.5f), (14, -21), (22, -10), (-21, -23), (9, -27), (-9, -30), (28, -25), (-28, -11), (2, -34), (17, -33) };
@@ -398,15 +425,16 @@ public static class LevelBuilder
 
         // The building across the yard.
         var across = new Rect(-60f, -58f, 60f, -46f);
-        Block(m, across, g, g + 0.9f + 9 * FloorPlan.StoreyHeight, Unavailable);
+        Block(m, across, g, g + 0.9f + 9 * storey, Unavailable);
         for (int floor = 0; floor < 9; floor++)
             for (int col = -17; col <= 17; col++)
             {
-                float cx = col * 3.33f, y = g + 0.9f + floor * FloorPlan.StoreyHeight;
+                float cx = col * 3.33f, y = g + 0.9f + floor * storey;
                 float z = across.Z1 + 0.005f;
                 var n = Vector3.UnitZ;
                 m.Quad(new(cx - 0.55f, y + 0.85f, z), new(cx + 0.55f, y + 0.85f, z), new(cx + 0.55f, y + 2.2f, z), new(cx - 0.55f, y + 2.2f, z), n, FacadeGlass, lit: false);
             }
+        m.Transform = Matrix.Identity;
     }
 
     // ---- Doors ---------------------------------------------------------------------------------
@@ -414,8 +442,9 @@ public static class LevelBuilder
     /// <summary>A door leaf in its own space: hinge at the origin, leaf along +X, standing on Y = 0.</summary>
     public static SceneMesh BuildDoor(DoorSpec d)
     {
-        var m = new SceneMesh { Tint = d.Kind is DoorKind.Neighbor or DoorKind.Lift ? Lighting.Stairwell : Lighting.Apartment };
-        float w = d.Width - 0.01f, h = d.Height - 0.01f, t = d.Kind == DoorKind.Entrance ? 0.07f : 0.045f;
+        // Built in plan meters, scaled up to the world.
+        var m = new SceneMesh { Tint = d.Kind is DoorKind.Neighbor or DoorKind.Lift ? Lighting.Stairwell : Lighting.Apartment, Transform = Matrix.CreateScale(S) };
+        float w = d.Width / S - 0.01f, h = d.Height / S - 0.01f, t = d.Kind == DoorKind.Entrance ? 0.07f : 0.045f;
         var color = d.Kind switch
         {
             DoorKind.Entrance => new Color(116, 46, 38),         // padded leatherette

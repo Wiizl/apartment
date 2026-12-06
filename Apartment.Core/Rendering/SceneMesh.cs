@@ -22,6 +22,12 @@ public sealed class SceneMesh : IDisposable
     /// <summary>Multiplies the shaded color of everything added while it is set (not unlit surfaces, nor outlines).</summary>
     public Vector3 Tint = Vector3.One;
 
+    /// <summary>
+    /// Applied to every position added while it is set (a uniform scale and a move only: normals are not changed).
+    /// Lets scenery be written in plan meters and placed in world meters.
+    /// </summary>
+    public Matrix Transform = Matrix.Identity;
+
     public int TriangleCount => (_main.Count + _outline.Count) / 3 + _mainTris + _outlineTris;
     public bool IsEmpty => _main.Count == 0 && _mainTris == 0;
 
@@ -75,10 +81,10 @@ public sealed class SceneMesh : IDisposable
         var normalMatrix = Matrix.Transpose(Matrix.Invert(world));
         for (int i = 0; i < mesh.Positions.Count; i++)
         {
-            var p = Vector3.Transform(mesh.Positions[i], world);
+            var p = Vector3.Transform(Vector3.Transform(mesh.Positions[i], world), Transform);
             var n = Vector3.Normalize(Vector3.TransformNormal(mesh.Normals[i], normalMatrix));
             _main.Add(new VertexPositionColor(p, Shade(color, n)));
-            if (outline) _outline.Add(new VertexPositionColor(p + n * OutlineWidth, OutlineColor));
+            if (outline) _outline.Add(new VertexPositionColor(p + n * OutlineWidth * Transform.M11, OutlineColor));
         }
     }
 
@@ -150,8 +156,9 @@ public sealed class SceneMesh : IDisposable
     private Color Shade(Color c, Vector3 n) =>
         new(Lighting.Shade(c.ToVector3(), n, Vector3.Up, 0f).ToVector3() * Tint);
 
-    private static void Add(List<VertexPositionColor> list, Vector3 a, Vector3 b, Vector3 c, Vector3 normal, Color color)
+    private void Add(List<VertexPositionColor> list, Vector3 a, Vector3 b, Vector3 c, Vector3 normal, Color color)
     {
+        a = Vector3.Transform(a, Transform); b = Vector3.Transform(b, Transform); c = Vector3.Transform(c, Transform);
         // Clockwise from outside: the right-handed cross product points inward.
         if (Vector3.Dot(Vector3.Cross(b - a, c - a), normal) > 0f) (b, c) = (c, b);
         list.Add(new VertexPositionColor(a, color));

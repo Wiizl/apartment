@@ -41,8 +41,8 @@ public class WalkingTests
         var reach = Reachable(new Level(openDoors: true));
         foreach (var room in FloorPlan.Rooms)
             Assert.True(reach.Any(s => room.Contains(s.p.X, s.p.Y)), $"cannot reach {room.Name}");
-        Assert.Contains(reach, s => MathF.Abs(s.y - FloorPlan.HalfLanding) < 0.01f && FloorPlan.UpperHalfLanding.Contains(s.p));
-        Assert.Contains(reach, s => MathF.Abs(s.y + FloorPlan.HalfLanding) < 0.01f && FloorPlan.LowerHalfLanding.Contains(s.p));
+        Assert.Contains(reach, s => MathF.Abs(s.y - FloorPlan.HalfLanding) < 0.01f && FloorPlan.HalfLandingArea.Contains(s.p));
+        Assert.Contains(reach, s => MathF.Abs(s.y + FloorPlan.HalfLanding) < 0.01f && FloorPlan.HalfLandingArea.Contains(s.p));
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class WalkingTests
     {
         var level = new Level(openDoors: true);
         var player = new Player(FloorPlan.Spawn, 0f, FloorPlan.SpawnYaw);
-        Vector2[] route = { new(2.4f, 3.5f), new(3.6f, 3.5f), new(4.6f, 4.0f) };
+        Vector2[] route = { FloorPlan.P(2.4f, 3.5f), FloorPlan.P(3.6f, 3.5f), FloorPlan.P(4.6f, 4.0f) };
         foreach (var target in route)
             for (int i = 0; i < 600 && Vector2.Distance(player.Position, target) > 0.05f; i++)
                 player.Update(Vector2.Normalize(target - player.Position), 1f / 60f, level.Walk);
@@ -89,7 +89,7 @@ public class WalkingTests
     {
         var level = new Level(openDoors: true);
         var player = new Player(FloorPlan.Spawn, 0f, FloorPlan.SpawnYaw);
-        Vector2[] route = { new(1.0f, 5.8f), new(1.0f, 7.0f), new(0.3f, 7.6f), new(0.3f, 10.8f), new(0.8f, 11.1f) };
+        Vector2[] route = { FloorPlan.P(1.0f, 5.8f), FloorPlan.P(1.0f, 7.0f), FloorPlan.P(0.3f, 7.6f), FloorPlan.P(0.3f, 10.8f), FloorPlan.P(0.8f, 11.1f) };
         foreach (var target in route)
             for (int i = 0; i < 900 && Vector2.Distance(player.Position, target) > 0.05f; i++)
                 player.Update(Vector2.Normalize(target - player.Position), 1f / 60f, level.Walk);
@@ -101,7 +101,7 @@ public class WalkingTests
     public void Interact_finds_the_door_in_front()
     {
         var level = new Level();
-        var player = new Player(new Vector2(2.3f, 3.3f), 0f, MathF.PI); // in the hall, facing the kitchen door
+        var player = new Player(FloorPlan.P(2.3f, 3.3f), 0f, MathF.PI); // in the hall, facing the kitchen door
         Assert.Equal("kitchen", Interaction.Find(level.Doors, player)?.Spec.Id);
     }
 }

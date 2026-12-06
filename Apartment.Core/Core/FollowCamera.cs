@@ -11,11 +11,11 @@ namespace Apartment.Core;
 public sealed class FollowCamera
 {
     public const float Distance = 2.6f;      // behind the player
-    public const float Height = 2.45f;       // above the player's floor, with the boom all the way out
-    public const float CloseHeight = 3.4f;   // ...and with it all the way in (walls are 2.55 m, no ceilings)
+    public const float Height = 2.2f;        // above the player's floor, with the boom all the way out
+    public const float CloseHeight = 3.7f;   // ...and with it all the way in (walls are 3.06 m, no ceilings)
     public const float FieldOfView = 55f;    // vertical, degrees
-    private const float LookHeight = 1.0f, LookAhead = 0.9f;        // boom out: aim past the player's shoulder
-    private const float CloseLookHeight = 0.6f, CloseLookAhead = 0.3f; // boom in: aim down at the player
+    private const float LookHeight = 0.85f, LookAhead = 0.9f;        // boom out: aim past the player's shoulder
+    private const float CloseLookHeight = 0.5f, CloseLookAhead = 0.3f; // boom in: aim down at the player
 
     /// <summary>Direction the camera faces on the ground, same convention as the player's yaw (0 = south, π/2 = east).</summary>
     public float Yaw { get; private set; }

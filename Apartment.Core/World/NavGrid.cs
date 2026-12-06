@@ -15,7 +15,7 @@ public sealed class NavGrid
 {
     public const float CellSize = 0.05f;
     /// <summary>The area the grid covers: the apartment's inside, balcony included.</summary>
-    public static readonly Rect Bounds = new(0f, 0f, 6.2f, 6.3f);
+    public static readonly Rect Bounds = FloorPlan.R(0f, 0f, 6.2f, 6.3f);
 
     public int Width { get; }
     public int Height { get; }
@@ -27,8 +27,8 @@ public sealed class NavGrid
     private readonly List<Rect> _obstacles = new();
     private readonly IReadOnlyList<Door> _doors;
 
-    /// <summary>Default <see cref="Clearance"/>: an NPC of radius 0.2 m plus room for the path to cut across a cell.</summary>
-    public const float DefaultClearance = 0.25f;
+    /// <summary>Default <see cref="Clearance"/>: an NPC the player's size (radius 0.18 m) plus room for the path to cut across a cell.</summary>
+    public const float DefaultClearance = 0.22f;
 
     public NavGrid(IReadOnlyList<Door> doors, float clearance = DefaultClearance)
     {
