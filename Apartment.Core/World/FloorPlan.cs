@@ -53,8 +53,9 @@ public sealed record DoorSpec(string Id, string Name, DoorKind Kind, Vector2 Hin
 ///
 /// Measurements below are written in plan meters: 145 plan pixels = 1 plan meter. That scale makes every printed area
 /// come out right (kitchen 7.4, bathroom 2.9, toilet 1.4, hall 6.4, living room 13 m²), so room proportions are the plan's
-/// own. The game world is the plan blown up by <see cref="Scale"/> (the building is drawn 20% larger than life, against a
-/// normal-sized player): every number goes through <see cref="R"/>, <see cref="P"/> or <c>* Scale</c>.
+/// own. The game world is the plan stretched by <see cref="Scale"/> across (X and Z) and by <see cref="HeightScale"/> up
+/// (Y): the floors are drawn roomy and low, against a small player. Every horizontal number goes through <see cref="R"/>,
+/// <see cref="P"/> or <c>* Scale</c>, and every height through <c>* HeightScale</c>.
 /// Origin: the inside corner of the kitchen's outer walls (plan pixel 672, 52). X runs east (right on the plan),
 /// Z south (down the plan), Y up; floor 6 is Y = 0.
 ///
@@ -65,16 +66,18 @@ public sealed record DoorSpec(string Id, string Name, DoorKind Kind, Vector2 Hin
 /// </summary>
 public static class FloorPlan
 {
-    /// <summary>World meters per plan meter.</summary>
-    public const float Scale = 1.2f;
+    /// <summary>World meters per plan meter, across (X and Z).</summary>
+    public const float Scale = 1.44f;
+    /// <summary>World meters per plan meter, up (Y).</summary>
+    public const float HeightScale = 0.96f;
     public const float PixelsPerMeter = 145f / Scale; // plan pixels per world meter
 
-    public const float WallHeight = 2.55f * Scale;   // ceiling height
-    public const float StoreyHeight = 2.8f * Scale;  // floor to floor
-    public const float DoorHeight = 2.05f * Scale;
-    public const float SillHeight = 0.85f * Scale, WindowTop = 2.2f * Scale;
+    public const float WallHeight = 2.55f * HeightScale;   // ceiling height
+    public const float StoreyHeight = 2.8f * HeightScale;  // floor to floor
+    public const float DoorHeight = 2.05f * HeightScale;
+    public const float SillHeight = 0.85f * HeightScale, WindowTop = 2.2f * HeightScale;
     public const float HalfLanding = StoreyHeight / 2f; // half-landings sit this far above each floor
-    public const int TreadsPerFlight = 8; // 9 risers, treads 0.31 plan m deep
+    public const int TreadsPerFlight = 11; // 12 risers of 11 cm, treads 33 cm deep
 
     // ---- Floors and stairs to build -------------------------------------------------------------
 
@@ -87,10 +90,10 @@ public static class FloorPlan
     public const float WalkMinY = -HalfLanding, WalkMaxY = HalfLanding;
 
     public static float FloorY(int floor) => (floor - HomeFloor) * StoreyHeight;
-    public static float StairwellBottom => FloorY(StairsFromFloor) - 0.1f * Scale;
+    public static float StairwellBottom => FloorY(StairsFromFloor) - 0.1f * HeightScale;
     public static float StairwellTop => FloorY(StairsToFloor) + WallHeight;
     /// <summary>The yard: five storeys and a plinth below floor 6.</summary>
-    public const float GroundY = -(HomeFloor - LowestFloor) * StoreyHeight - 0.9f * Scale;
+    public const float GroundY = -(HomeFloor - LowestFloor) * StoreyHeight - 0.9f * HeightScale;
 
     public static bool Walkable(float y0, float y1) => MathF.Min(y0, y1) >= WalkMinY - 0.01f && MathF.Max(y0, y1) <= WalkMaxY + 0.01f;
 
@@ -112,13 +115,13 @@ public static class FloorPlan
     public static readonly Color Facade = new(204, 198, 186);
 
     public static readonly RoomStyle KitchenStyle = new(new(206, 190, 158), new(150, 118, 92), FloorPattern.Checker, 0.3f * Scale, Wallpaper, Wallpaper, 0f);
-    public static readonly RoomStyle BathStyle = new(new(218, 218, 212), new(184, 190, 196), FloorPattern.Checker, 0.15f * Scale, Tiles, Paint, 1.6f * Scale);
-    public static readonly RoomStyle ToiletStyle = new(new(218, 218, 212), new(184, 190, 196), FloorPattern.Checker, 0.15f * Scale, Tiles, Paint, 1.2f * Scale);
+    public static readonly RoomStyle BathStyle = new(new(218, 218, 212), new(184, 190, 196), FloorPattern.Checker, 0.15f * Scale, Tiles, Paint, 1.6f * HeightScale);
+    public static readonly RoomStyle ToiletStyle = new(new(218, 218, 212), new(184, 190, 196), FloorPattern.Checker, 0.15f * Scale, Tiles, Paint, 1.2f * HeightScale);
     public static readonly RoomStyle HallStyle = new(new(166, 106, 70), new(154, 97, 63), FloorPattern.Planks, 0.2f * Scale, HallPaper, HallPaper, 0f);
     public static readonly RoomStyle LivingStyle = new(new(182, 130, 80), new(164, 114, 68), FloorPattern.Planks, 0.12f * Scale, LivingPaper, LivingPaper, 0f);
     public static readonly RoomStyle BalconyStyle = new(new(166, 162, 154), new(166, 162, 154), FloorPattern.Plain, 1f, Facade, Facade, 0f);
     /// <summary>Painted green to about shoulder height, whitewashed above (the dado line is a world height here).</summary>
-    public static readonly RoomStyle StairStyle = new(new(152, 128, 110), new(128, 108, 94), FloorPattern.Checker, 0.25f * Scale, StairGreen, Whitewash, 1.3f * Scale);
+    public static readonly RoomStyle StairStyle = new(new(152, 128, 110), new(128, 108, 94), FloorPattern.Checker, 0.25f * Scale, StairGreen, Whitewash, 1.3f * HeightScale);
 
     // ---- Rooms -------------------------------------------------------------------------------
 
@@ -198,12 +201,12 @@ public static class FloorPlan
         D("entrance", "Front door", DoorKind.Entrance, P(1.43f, 6.36f), -Vector2.UnitX, Vector2.UnitY, 0.86f, 0f, DoorHeight, R(0.57f, 6.25f, 1.43f, 6.47f)),
         D("kitchen", "Kitchen door", DoorKind.Glazed, P(2.68f, 2.84f), -Vector2.UnitX, -Vector2.UnitY, 0.79f, 0f, DoorHeight, R(1.89f, 2.80f, 2.68f, 2.88f)),
         // Bathroom and toilet doors open out into the hall, as they did in these flats.
-        D("bathroom", "Bathroom door", DoorKind.Interior, P(1.71f, 3.41f), Vector2.UnitY, Vector2.UnitX, 0.62f, 0f, 2.0f * Scale, R(1.66f, 3.41f, 1.76f, 4.03f)),
-        D("toilet", "Toilet door", DoorKind.Interior, P(1.71f, 4.83f), -Vector2.UnitY, Vector2.UnitX, 0.62f, 0f, 2.0f * Scale, R(1.66f, 4.21f, 1.76f, 4.83f)),
-        D("living", "Living room door", DoorKind.Glazed, P(3.08f, 3.11f), Vector2.UnitY, Vector2.UnitX, 0.81f, 0f, DoorHeight, R(3.01f, 3.11f, 3.15f, 3.92f)),
-        D("balcony", "Balcony door", DoorKind.Glazed, P(3.84f, 1.76f), Vector2.UnitX, Vector2.UnitY, 0.70f, 0f, 2.1f * Scale, R(3.84f, 1.61f, 4.54f, 1.91f)),
+        D("bathroom", "Bathroom door", DoorKind.Interior, P(1.71f, 3.41f), Vector2.UnitY, Vector2.UnitX, 0.62f, 0f, 2.0f * HeightScale, R(1.66f, 3.41f, 1.76f, 4.03f)),
+        D("toilet", "Toilet door", DoorKind.Interior, P(1.71f, 4.83f), -Vector2.UnitY, Vector2.UnitX, 0.62f, 0f, 2.0f * HeightScale, R(1.66f, 4.21f, 1.76f, 4.83f)),
+        D("living", "Living room door", DoorKind.Glazed, P(3.08f, 3.92f), -Vector2.UnitY, Vector2.UnitX, 0.81f, 0f, DoorHeight, R(3.01f, 3.11f, 3.15f, 3.92f)),
+        D("balcony", "Balcony door", DoorKind.Glazed, P(3.84f, 1.76f), Vector2.UnitX, Vector2.UnitY, 0.70f, 0f, 2.1f * HeightScale, R(3.84f, 1.61f, 4.54f, 1.91f)),
         // The lift's outer door (hinged, as in older lifts) on the half-landing below floor 6.
-        D("lift", "Lift", DoorKind.Lift, P(1.205f, 11.45f), -Vector2.UnitY, -Vector2.UnitX, 0.70f, FloorY(HomeFloor - 1) + HalfLanding, 2.0f * Scale, R(1.12f, 10.75f, 1.23f, 11.45f)),
+        D("lift", "Lift", DoorKind.Lift, P(1.205f, 11.45f), -Vector2.UnitY, -Vector2.UnitX, 0.70f, FloorY(HomeFloor - 1) + HalfLanding, 2.0f * HeightScale, R(1.12f, 10.75f, 1.23f, 11.45f)),
     }.Concat(DoorFloors().SelectMany(f => LandingDoors(f, includeOurs: f != HomeFloor))).ToArray();
 
     // ---- Walls -------------------------------------------------------------------------------
@@ -221,13 +224,13 @@ public static class FloorPlan
         yield return new Wall(R(-0.25f, -0.25f, 3.33f, 0f), bottom, top, Window(1.21f, 2.32f, floorY));                       // kitchen, north
         yield return new Wall(R(-0.25f, 0f, 0f, 6.47f), bottom, top);                                                       // west
         yield return new Wall(R(3.01f, -0.25f, 3.33f, 1.61f), bottom, top);                                                 // kitchen / balcony
-        yield return new Wall(R(3.01f, 1.61f, 6.41f, 1.91f), bottom, top, DoorGap(3.84f, 4.54f, floorY, 2.1f * Scale), Window(4.66f, 5.76f, floorY)); // living / balcony
+        yield return new Wall(R(3.01f, 1.61f, 6.41f, 1.91f), bottom, top, DoorGap(3.84f, 4.54f, floorY, 2.1f * HeightScale), Window(4.66f, 5.76f, floorY)); // living / balcony
         yield return new Wall(R(6.16f, 1.61f, 6.41f, 6.47f), bottom, top);                                                  // living, east
         // South: the apartment's, and the landing's north wall with the neighbour's door.
         yield return new Wall(R(-2.98f, 6.25f, 6.41f, 6.47f), bottom, top, DoorGap(-2.53f, -1.65f, floorY), DoorGap(0.57f, 1.43f, floorY));
         // Balcony parapets.
-        yield return new Wall(R(3.33f, 0.40f, 6.41f, 0.50f), floorY, floorY + 1.0f * Scale);
-        yield return new Wall(R(6.25f, 0.50f, 6.41f, 1.61f), floorY, floorY + 1.0f * Scale);
+        yield return new Wall(R(3.33f, 0.40f, 6.41f, 0.50f), floorY, floorY + 1.0f * HeightScale);
+        yield return new Wall(R(6.25f, 0.50f, 6.41f, 1.61f), floorY, floorY + 1.0f * HeightScale);
     }
 
     /// <summary>Floor 6's walls, floor 7's outer walls on top, and the stairwell's walls over every built floor.</summary>
@@ -238,7 +241,7 @@ public static class FloorPlan
             new Wall(R(3.01f, 1.91f, 3.15f, 6.25f), 0f, WallHeight, DoorGap(3.11f, 3.92f)),                      // hall / living
             new Wall(R(1.76f, 2.80f, 3.01f, 2.88f), 0f, WallHeight, DoorGap(1.89f, 2.68f)),                      // kitchen / hall
             new Wall(R(0f, 2.22f, 1.76f, 2.30f), 0f, WallHeight),                                                // kitchen / bathroom
-            new Wall(R(1.66f, 2.30f, 1.76f, 5.02f), 0f, WallHeight, DoorGap(3.41f, 4.03f, 0f, 2.0f * Scale), DoorGap(4.21f, 4.83f, 0f, 2.0f * Scale)), // bathroom, toilet / hall
+            new Wall(R(1.66f, 2.30f, 1.76f, 5.02f), 0f, WallHeight, DoorGap(3.41f, 4.03f, 0f, 2.0f * HeightScale), DoorGap(4.21f, 4.83f, 0f, 2.0f * HeightScale)), // bathroom, toilet / hall
             new Wall(R(0f, 4.05f, 1.66f, 4.13f), 0f, WallHeight),                                                // bathroom / toilet
             new Wall(R(0f, 4.94f, 1.66f, 5.02f), 0f, WallHeight),                                                // toilet / hall
         })

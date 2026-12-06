@@ -16,10 +16,13 @@ public sealed class Level : IDisposable
     private readonly Dictionary<Door, SceneMesh> _doorMeshes = new();
     private readonly List<(Wall wall, SceneMesh mesh)> _walls = new();
     private readonly Dictionary<Wall, float> _wallAlpha = new();
+    private readonly Dictionary<Wall, SceneMesh> _glass = new();
     private readonly Dictionary<Door, float> _doorAlpha = new();
 
     /// <summary>How see-through a wall or door gets while it stands between the camera and the player.</summary>
     public const float CutawayAlpha = 0.18f;
+    /// <summary>How solid window panes are: mostly see-through, with a hint of blue.</summary>
+    public const float GlassAlpha = 0.3f;
 
     public Level(bool openDoors = false)
     {
@@ -36,9 +39,14 @@ public sealed class Level : IDisposable
             _walls.Add((w, mesh));
             _wallAlpha[w] = 1f;
             return mesh;
+        }, w =>
+        {
+            if (!_glass.TryGetValue(w, out var mesh)) _glass[w] = mesh = new SceneMesh();
+            return mesh;
         });
         foreach (var m in _layers.Values) m.Upload(device);
         foreach (var (_, m) in _walls) m.Upload(device);
+        foreach (var m in _glass.Values) m.Upload(device);
         foreach (var d in Doors)
         {
             var mesh = LevelBuilder.BuildDoor(d.Spec);
@@ -126,7 +134,7 @@ public sealed class Level : IDisposable
             if (DoorAlpha(door, viewerY) > 0.99f) mesh.Draw(device, effect, 1f, door.World);
     }
 
-    /// <summary>Layers fading out overhead and walls cut away in front of the player, see-through and drawn last.</summary>
+    /// <summary>Layers fading out overhead, walls cut away in front of the player and window panes: see-through, drawn last.</summary>
     public void DrawFaded(GraphicsDevice device, BasicEffect effect, float viewerY)
     {
         // Read the depth buffer but don't write it, so faded pieces never hide what is behind them.
@@ -143,6 +151,9 @@ public sealed class Level : IDisposable
             float a = DoorAlpha(door, viewerY);
             if (a <= 0.99f) mesh.Draw(device, effect, a, door.World);
         }
+        // Window panes last, so whatever is behind them (the yard, the room across) shows through.
+        foreach (var (w, mesh) in _glass)
+            mesh.Draw(device, effect, GlassAlpha * _wallAlpha[w]);
         device.DepthStencilState = DepthStencilState.Default;
     }
 
@@ -152,6 +163,7 @@ public sealed class Level : IDisposable
     public void Dispose()
     {
         foreach (var (_, m) in _walls) m.Dispose();
+        foreach (var m in _glass.Values) m.Dispose();
         foreach (var m in _layers.Values) m.Dispose();
         foreach (var m in _doorMeshes.Values) m.Dispose();
     }
