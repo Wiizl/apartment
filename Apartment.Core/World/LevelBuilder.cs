@@ -15,10 +15,12 @@ public static class LevelBuilder
     /// <summary>Layer that is always drawn.</summary>
     public const float Always = -100f;
     public const float Floor6 = 0f;
-    private const float S = FloorPlan.Scale;
+    private const float S = FloorPlan.Scale, H = FloorPlan.HeightScale;
+    /// <summary>Plan meters to world meters, for meshes built in plan meters.</summary>
+    private static Matrix Scale3 => Matrix.CreateScale(S, H, S);
 
     private static readonly Color Cap = new(72, 64, 60), Jamb = new(226, 220, 208), Sill = new(242, 240, 232);
-    private static readonly Color Frame = new(244, 244, 238), Glass = new(196, 224, 242), ThresholdWood = new(150, 110, 75);
+    private static readonly Color Frame = new(244, 244, 238), Glass = new(196, 224, 242), WindowGlass = new(170, 210, 236), ThresholdWood = new(150, 110, 75);
     private static readonly Color Concrete = new(170, 164, 154), Handrail = new(128, 76, 44), Metal = new(50, 50, 56);
     private static readonly Color Unavailable = new(62, 60, 66), FacadeGlass = new(78, 96, 116);
     private static readonly Color Grass = new(112, 140, 86), Asphalt = new(98, 98, 104), Trunk = new(96, 72, 52);
@@ -41,14 +43,15 @@ public static class LevelBuilder
     /// above it fade sooner, as they would hang over the camera.
     /// </summary>
     public static float LayerFor(float y, bool landing = false) =>
-        y < -0.01f ? Always : y <= 0.01f ? Floor6 : landing ? y - 0.2f : y + 0.5f * S;
+        y < -0.01f ? Always : y <= 0.01f ? Floor6 : landing ? y - 0.2f : y + 0.5f * H;
 
     /// <param name="layer">Mesh for a visibility layer.</param>
     /// <param name="wallMesh">Mesh for one wall: walls are kept apart so the ones between the camera and the player can fade.</param>
-    public static void Build(Func<float, SceneMesh> layer, Func<Wall, SceneMesh> wallMesh)
+    /// <param name="glassMesh">Mesh for one wall's window panes, drawn see-through after everything else.</param>
+    public static void Build(Func<float, SceneMesh> layer, Func<Wall, SceneMesh> wallMesh, Func<Wall, SceneMesh> glassMesh)
     {
         Floors(layer);
-        foreach (var w in FloorPlan.Walls) BuildWall(wallMesh(w), w);
+        foreach (var w in FloorPlan.Walls) BuildWall(wallMesh(w), w, glassMesh);
         foreach (var f in FloorPlan.Flights) BuildFlight(layer, f);
         LiftShaft(layer(Always));
         RestOfBuilding(layer);
@@ -69,7 +72,7 @@ public static class LevelBuilder
         // Concrete slab under the apartment (shows at the balcony edge).
         floor6.Tint = Lighting.Outdoors;
         foreach (var r in ApartmentBox.Subtract(FloorPlan.R(3.33f, -0.25f, 6.41f, 0.40f)))
-            floor6.Box(new Vector3(r.X0, -0.3f * S, r.Z0), new Vector3(r.X1, -0.02f, r.Z1), FloorPlan.Facade);
+            floor6.Box(new Vector3(r.X0, -0.3f * H, r.Z0), new Vector3(r.X1, -0.02f, r.Z1), FloorPlan.Facade);
 
         floor6.Tint = Lighting.Apartment;
         foreach (var d in FloorPlan.Doors)
@@ -91,7 +94,7 @@ public static class LevelBuilder
     private static void Landing(SceneMesh m, Rect r, float y, RoomStyle style)
     {
         m.Tint = Lighting.Stairwell;
-        m.Box(new Vector3(r.X0, y - 0.25f * S, r.Z0), new Vector3(r.X1, y - 0.02f, r.Z1), Concrete, bottom: true);
+        m.Box(new Vector3(r.X0, y - 0.25f * H, r.Z0), new Vector3(r.X1, y - 0.02f, r.Z1), Concrete, bottom: true);
         PatternFloor(m, r, y, style);
     }
 
@@ -132,7 +135,7 @@ public static class LevelBuilder
 
     // ---- Walls ---------------------------------------------------------------------------------
 
-    private static void BuildWall(SceneMesh m, Wall w)
+    private static void BuildWall(SceneMesh m, Wall w, Func<Wall, SceneMesh> glassMesh)
     {
         bool alongX = w.AlongX;
         float a0 = alongX ? w.Area.X0 : w.Area.Z0, a1 = alongX ? w.Area.X1 : w.Area.Z1;
@@ -159,7 +162,7 @@ public static class LevelBuilder
             }
         }
 
-        foreach (var o in w.Openings.Where(o => o.Kind == OpeningKind.Window)) WindowFrame(m, w, o);
+        foreach (var o in w.Openings.Where(o => o.Kind == OpeningKind.Window)) WindowFrame(m, glassMesh(w), w, o);
     }
 
     /// <summary>A solid piece of wall. Each side takes the look of the room it faces (or the facade outside).</summary>
@@ -214,8 +217,8 @@ public static class LevelBuilder
         else { Band(min.Y, dado, s.WallLower); Band(dado, max.Y, s.WallUpper); }
     }
 
-    /// <summary>White frame, a middle post and a pane of daylight in a window hole.</summary>
-    private static void WindowFrame(SceneMesh m, Wall w, Opening o)
+    /// <summary>White frame and a middle post in a window hole, and its pane in <paramref name="glass"/> (see-through).</summary>
+    private static void WindowFrame(SceneMesh m, SceneMesh glass, Wall w, Opening o)
     {
         m.Tint = Lighting.Apartment;
         bool alongX = w.AlongX;
@@ -240,7 +243,7 @@ public static class LevelBuilder
             float p = mid + side * 0.005f;
             Vector3 P(float s, float y) => alongX ? new Vector3(s, y, p) : new Vector3(p, y, s);
             var n = alongX ? new Vector3(0, 0, side) : new Vector3(side, 0, 0);
-            m.Quad(P(o.From, o.Bottom), P(o.To, o.Bottom), P(o.To, o.Top), P(o.From, o.Top), n, Glass, lit: false);
+            glass.Quad(P(o.From, o.Bottom), P(o.To, o.Bottom), P(o.To, o.Top), P(o.From, o.Top), n, WindowGlass, lit: false);
         }
     }
 
@@ -248,7 +251,7 @@ public static class LevelBuilder
 
     private static void BuildFlight(Func<float, SceneMesh> layer, Flight f)
     {
-        var m = layer(LayerFor(MathF.Min(f.YAtZ0, f.YAtZ1) + 0.1f * S));
+        var m = layer(LayerFor(MathF.Min(f.YAtZ0, f.YAtZ1) + 0.1f * H));
         m.Tint = Lighting.Stairwell;
         int n = FloorPlan.TreadsPerFlight;
         float depth = f.Area.Depth / n, rise = (f.YAtZ1 - f.YAtZ0) / (n + 1);
@@ -256,20 +259,20 @@ public static class LevelBuilder
         {
             float top = f.YAtZ0 + (i + 1) * rise;
             float z0 = f.Area.Z0 + i * depth, z1 = z0 + depth;
-            m.Box(new Vector3(f.Area.X0, top - MathF.Abs(rise) - 0.18f * S, z0), new Vector3(f.Area.X1, top, z1), Concrete, bottom: true);
+            m.Box(new Vector3(f.Area.X0, top - MathF.Abs(rise) - 0.18f * H, z0), new Vector3(f.Area.X1, top, z1), Concrete, bottom: true);
         }
 
         // Railing along the stair well: a wooden handrail on thin metal bars, one per tread.
         float inward = (f.RailX > (f.Area.X0 + f.Area.X1) / 2f ? -0.05f : 0.05f) * S;
         float rx = f.RailX + inward;
-        const float railHeight = 0.9f * S;
-        m.Rod(TubeMesh, new Vector3(rx, f.YAtZ0 + railHeight, f.Area.Z0), new Vector3(rx, f.YAtZ1 + railHeight, f.Area.Z1), 0.03f * S, Handrail);
+        const float railHeight = 0.9f * H;
+        m.Rod(TubeMesh, new Vector3(rx, f.YAtZ0 + railHeight, f.Area.Z0), new Vector3(rx, f.YAtZ1 + railHeight, f.Area.Z1), 0.03f * H, Handrail);
         for (int i = 0; i < n; i++)
         {
             float z = f.Area.Z0 + (i + 0.5f) * depth;
             float top = f.YAtZ0 + (i + 1) * rise;
             float rail = MathHelper.Lerp(f.YAtZ0, f.YAtZ1, (z - f.Area.Z0) / f.Area.Depth) + railHeight;
-            m.Rod(TubeMesh, new Vector3(rx, top, z), new Vector3(rx, rail, z), 0.01f * S, Metal, outline: false);
+            m.Rod(TubeMesh, new Vector3(rx, top, z), new Vector3(rx, rail, z), 0.01f * H, Metal, outline: false);
         }
 
         // A flight out of walking range that starts from a walkable half-landing gets a striped barrier at its foot.
@@ -285,7 +288,7 @@ public static class LevelBuilder
     private static void Barrier(SceneMesh m, float x0, float x1, float y, float z)
     {
         // Built in plan meters around the given point.
-        m.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, y, z);
+        m.Transform = Scale3 * Matrix.CreateTranslation(0f, y, z);
         x0 /= S; x1 /= S; y = 0f; z = 0f;
         const float stripe = 0.2f;
         int k = 0;
@@ -312,7 +315,7 @@ public static class LevelBuilder
         m.Tint = Lighting.Stairwell;
         foreach (float y in FloorPlan.HalfLandingHeights())
         {
-            m.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(r.X0, y, 0f);
+            m.Transform = Scale3 * Matrix.CreateTranslation(r.X0, y, 0f);
             m.Box(new Vector3(-0.02f, 1.0f, 11.55f), new Vector3(0f, 1.16f, 11.66f), new Color(60, 60, 64));
             m.Box(new Vector3(-0.03f, 1.06f, 11.585f), new Vector3(-0.02f, 1.1f, 11.625f), new Color(230, 70, 50), outline: false, lit: false);
         }
@@ -327,21 +330,21 @@ public static class LevelBuilder
         // Floors 6 and 7 outside our flat and the stairwell: the neighbours' flats, solid and dark on top ("not available").
         float top = FloorPlan.StairwellTop;
         foreach (var r in Rect.SubtractAll(new[] { Footprint }, new[] { ApartmentBox, StairwellBox }))
-            Block(always, r, -0.3f * S, top, Unavailable);
+            Block(always, r, -0.3f * H, top, Unavailable);
         Block(always, FloorPlan.R(-2.98f, 7.98f, -2.18f, 12.30f), FloorPlan.StairwellBottom, top, Unavailable);
         Block(always, FloorPlan.R(1.23f, 7.98f, 1.71f, 10.0f), FloorPlan.StairwellBottom, top, Unavailable);
 
         // Floors 1 to 5 below, with the stairwell carried on down and balconies set into the facade.
         var shaft = FloorPlan.R(-2.83f, 6.47f, 1.54f, 12.02f);
         foreach (var r in Rect.SubtractAll(new[] { Footprint }, new[] { BalconyNotch, shaft }))
-            Block(always, r, FloorPlan.GroundY, -0.3f * S, Unavailable);
-        Block(always, shaft, FloorPlan.GroundY, FloorPlan.FloorY(FloorPlan.StairsFromFloor) - 0.3f * S, Unavailable);
+            Block(always, r, FloorPlan.GroundY, -0.3f * H, Unavailable);
+        Block(always, shaft, FloorPlan.GroundY, FloorPlan.FloorY(FloorPlan.StairsFromFloor) - 0.3f * H, Unavailable);
 
         // Balconies of the storeys below (plan meters, one storey up each time).
         always.Tint = Lighting.Outdoors;
         for (int floor = FloorPlan.LowestFloor; floor < FloorPlan.HomeFloor; floor++)
         {
-            always.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, FloorPlan.FloorY(floor), 0f);
+            always.Transform = Scale3 * Matrix.CreateTranslation(0f, FloorPlan.FloorY(floor), 0f);
             always.Box(new Vector3(3.33f, -0.2f, 0.40f), new Vector3(6.41f, 0f, 1.61f), FloorPlan.Facade, bottom: true);
             always.Box(new Vector3(3.33f, 0f, 0.40f), new Vector3(6.41f, 1.0f, 0.50f), FloorPlan.Facade);
             always.Box(new Vector3(6.25f, 0f, 0.50f), new Vector3(6.41f, 1.0f, 1.61f), FloorPlan.Facade);
@@ -353,7 +356,7 @@ public static class LevelBuilder
         {
             var m = layer(LayerFor(fy));
             m.Tint = Lighting.Outdoors;
-            m.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, fy, 0f);
+            m.Transform = Scale3 * Matrix.CreateTranslation(0f, fy, 0f);
             m.Box(new Vector3(3.33f, -0.2f, 0.40f), new Vector3(6.41f, -0.01f, 1.61f), FloorPlan.Facade, bottom: true);
             m.Transform = Matrix.Identity;
         }
@@ -361,7 +364,7 @@ public static class LevelBuilder
         // Window rows on the yard side, every 3.33 plan m, lined up with our kitchen window.
         for (int floor = FloorPlan.LowestFloor; floor < FloorPlan.StairsToFloor + 1; floor++)
         {
-            always.Transform = Matrix.CreateScale(S) * Matrix.CreateTranslation(0f, FloorPlan.FloorY(floor), 0f);
+            always.Transform = Scale3 * Matrix.CreateTranslation(0f, FloorPlan.FloorY(floor), 0f);
             for (int col = -10; col <= 9; col++)
             {
                 float cx = 1.765f + col * 3.33f, x0 = cx - 0.555f, x1 = cx + 0.555f;
@@ -395,8 +398,9 @@ public static class LevelBuilder
     /// <summary>The yard and the building across it, in plan meters (scaled up like the rest of the world).</summary>
     private static void Yard(SceneMesh m)
     {
-        m.Transform = Matrix.CreateScale(S);
-        float g = FloorPlan.GroundY / S, storey = FloorPlan.StoreyHeight / S;
+        m.Transform = Scale3;
+        float g = FloorPlan.GroundY / H, storey = FloorPlan.StoreyHeight / H;
+        float up = S / H; // trees keep their shape
         m.Tint = Lighting.Outdoors;
         m.Floor(-90f, -90f, 90f, 80f, g, Grass);
         m.Floor(-90f, -4.5f, 90f, -0.25f, g + 0.01f, Asphalt);
@@ -406,9 +410,9 @@ public static class LevelBuilder
         int i = 0;
         foreach (var (x, z) in trees)
         {
-            m.Rod(TubeMesh, new Vector3(x, g, z), new Vector3(x, g + 2.6f, z), 0.2f, Trunk);
+            m.Rod(TubeMesh, new Vector3(x, g, z), new Vector3(x, g + 2.6f * up, z), 0.2f, Trunk);
             var leaves = (i++ % 3) switch { 0 => new Color(86, 128, 70), 1 => new Color(104, 142, 76), _ => new Color(72, 112, 66) };
-            m.Ellipsoid(Sphere, new Vector3(x, g + 4.4f, z), new Vector3(2.3f, 2.7f, 2.3f), leaves);
+            m.Ellipsoid(Sphere, new Vector3(x, g + 4.4f * up, z), new Vector3(2.3f, 2.7f * up, 2.3f), leaves);
         }
         foreach (float bx in new[] { -6f, 0.5f, 8f })
         {
@@ -443,8 +447,8 @@ public static class LevelBuilder
     public static SceneMesh BuildDoor(DoorSpec d)
     {
         // Built in plan meters, scaled up to the world.
-        var m = new SceneMesh { Tint = d.Kind is DoorKind.Neighbor or DoorKind.Lift ? Lighting.Stairwell : Lighting.Apartment, Transform = Matrix.CreateScale(S) };
-        float w = d.Width / S - 0.01f, h = d.Height / S - 0.01f, t = d.Kind == DoorKind.Entrance ? 0.07f : 0.045f;
+        var m = new SceneMesh { Tint = d.Kind is DoorKind.Neighbor or DoorKind.Lift ? Lighting.Stairwell : Lighting.Apartment, Transform = Scale3 };
+        float w = d.Width / S - 0.01f, h = d.Height / H - 0.01f, t = d.Kind == DoorKind.Entrance ? 0.07f : 0.045f;
         var color = d.Kind switch
         {
             DoorKind.Entrance => new Color(116, 46, 38),         // padded leatherette

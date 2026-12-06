@@ -14,8 +14,8 @@ The 6th floor is built from [docs/plan.png](docs/plan.png) at 145 plan pixels = 
 on the plan comes out right (kitchen 7.4, bathroom 2.9, toilet 1.4, hall 6.4, living room 13 m²), so the rooms keep the plan's
 proportions. All the measurements live in one file, [FloorPlan.cs](Apartment.Core/World/FloorPlan.cs).
 
-**Scale:** the world is the plan enlarged by `FloorPlan.Scale` (1.2), so the building and its surroundings are 20% larger,
-with 3.06 m ceilings. The character is drawn at `Player.ModelScale` (0.8), about 1.38 m tall. Both are single settings.
+**Scale:** the world is the plan stretched by `FloorPlan.Scale` (1.44) across and by `FloorPlan.HeightScale` (0.96) up, so
+rooms are 44% wider and deeper than the plan, with 2.45 m ceilings and 2.69 m from floor to floor. Each flight has 11 treads. The character is drawn at `Player.ModelScale` (0.8), about 1.38 m tall. Both are single settings.
 
 - **Apartment:** kitchen, bathroom, toilet, hall, living room and balcony, with walls 2.55 m high, windows, and doors that
   open with the interact button. The bathroom and toilet doors open out into the hall, and the front door opens out onto the landing.
@@ -48,6 +48,11 @@ is allowed to open them, and furniture is added with `AddObstacle`.
 ![Lower half-landing with the lift](docs/screenshot-lift.png)
 ![Balcony, with floor 7's walls above](docs/screenshot-balcony.png)
 
+## Workflow
+
+Changes are made in the local working copy (C:\Projects\apartment) without pull requests. The owner builds and runs them,
+and says when to commit and push to origin.
+
 ## Projects
 
 | Project | What it is |
@@ -72,7 +77,7 @@ dotnet test Apartment.Tests
 ```
 
 `--room` takes kitchen, bathroom, toilet, hall, living, balcony, landing, midlanding or upperlanding.
-`--spawn x z [yaw]` starts at a point in world meters (plan meters × 1.2), `--open-doors` opens all the apartment doors, and `--nav`
+`--spawn x z [yaw]` starts at a point in world meters (plan meters × 1.44), `--open-doors` opens all the apartment doors, and `--nav`
 shows the NPC grid over the plan view.
 
 ## Controls
